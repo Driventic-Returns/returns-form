@@ -2745,7 +2745,9 @@ function renderRecordsTable(rows){
     var condVal=r.conditionOk===true?"yes":r.conditionOk===false?"no":"";
     var condBg=condVal==="yes"?"#e8f5e9":condVal==="no"?"#fff0f0":"#f9f9f9";
     var condColor=condVal==="yes"?"#1b5e20":condVal==="no"?"#b71c1c":"#888";
-    var condCell=isAdmin?'<td onclick="event.stopPropagation()" style="text-align:center"><select class="cond-sel" data-id="'+r.id+'" style="font-size:11px;padding:2px 5px;border-radius:6px;border:1px solid #ccc;background:'+condBg+';color:'+condColor+';cursor:pointer;max-width:130px"><option value="">— Not checked —</option><option value="yes"'+(condVal==="yes"?" selected":"")+'>✓ Good Condition</option><option value="no"'+(condVal==="no"?" selected":"")+'>✗ Damage / Leak</option></select></td>':'';
+    var condPhotoThumb=r.conditionPhoto&&condVal==="no"?'<img src="'+r.conditionPhoto+'" style="display:block;margin-top:4px;width:48px;height:36px;object-fit:cover;border-radius:4px;border:1.5px solid #ef9a9a;cursor:pointer" class="cond-photo-thumb" data-id="'+r.id+'" title="View damage photo">':'';
+    var condUploadBtn=condVal==="no"&&!r.conditionPhoto?'<label style="display:block;margin-top:4px;cursor:pointer;font-size:10px;color:#b71c1c;text-decoration:underline" title="Upload damage photo"><input type="file" accept="image/*" class="cond-photo-inp" data-id="'+r.id+'" style="display:none">📷 Add photo</label>':'';
+    var condCell=isAdmin?'<td onclick="event.stopPropagation()" style="text-align:center"><select class="cond-sel" data-id="'+r.id+'" style="font-size:11px;padding:2px 5px;border-radius:6px;border:1px solid #ccc;background:'+condBg+';color:'+condColor+';cursor:pointer;max-width:130px"><option value="">— Not checked —</option><option value="yes"'+(condVal==="yes"?" selected":"")+'>✓ Good Condition</option><option value="no"'+(condVal==="no"?" selected":"")+'>✗ Damage / Leak</option></select>'+condPhotoThumb+condUploadBtn+'</td>':'';
     return'<tr class="rec-row" data-id="'+r.id+'" style="cursor:pointer" title="Click to open record">'+frtCell+
       '<td style="white-space:nowrap">'+fmtDisplayDate(r.selectedDate||fmtDateFromTs(r.date))+'</td>'+
       '<td>'+esc(operator)+'</td>'+
@@ -2928,21 +2930,104 @@ function renderRecordsTable(rows){
   if(isAdmin){
   document.querySelectorAll(".cond-sel").forEach(function(sel){
     var prev=sel.value;
+    var td=sel.parentElement;
     sel.addEventListener("change",function(){
       var id=sel.dataset.id;
       var v=sel.value;
       var condOk=v==="yes"?true:v==="no"?false:null;
-      var update=v===""?{conditionOk:firebase.firestore.FieldValue.delete()}:{conditionOk:condOk};
+      var update=v===""?{conditionOk:firebase.firestore.FieldValue.delete(),conditionPhoto:firebase.firestore.FieldValue.delete()}:{conditionOk:condOk};
+      if(v!=="no"){update.conditionPhoto=firebase.firestore.FieldValue.delete();}
       sel.style.background=v==="yes"?"#e8f5e9":v==="no"?"#fff0f0":"#f9f9f9";
       sel.style.color=v==="yes"?"#1b5e20":v==="no"?"#b71c1c":"#888";
       db.collection("returns").doc(id).update(update)
         .then(function(){
           prev=v;
+          // Update photo UI in the cell
+          var thumb=td.querySelector(".cond-photo-thumb");
+          var lbl=td.querySelector(".cond-photo-inp")?td.querySelector(".cond-photo-inp").parentElement:null;
+          if(thumb)thumb.remove();
+          if(lbl)lbl.remove();
+          if(v==="no"){
+            var rec=allRecordRows.find(function(x){return x.id===id;});
+            if(rec)rec.conditionOk=false;
+            var newLbl=document.createElement("label");
+            newLbl.style.cssText="display:block;margin-top:4px;cursor:pointer;font-size:10px;color:#b71c1c;text-decoration:underline";
+            newLbl.title="Upload damage photo";
+            var newInp=document.createElement("input");
+            newInp.type="file";newInp.accept="image/*";newInp.className="cond-photo-inp";newInp.dataset.id=id;newInp.style.display="none";
+            newLbl.appendChild(newInp);newLbl.appendChild(document.createTextNode("📷 Add photo"));
+            td.appendChild(newLbl);
+            _wireCondPhoto(newInp);
+          } else {
+            var rec=allRecordRows.find(function(x){return x.id===id;});
+            if(rec){rec.conditionOk=condOk;rec.conditionPhoto=null;}
+          }
           toast(v==="yes"?"✓ Marked: Good Condition":v==="no"?"✕ Marked: Damage / Leak":"Condition cleared");
         })
         .catch(function(e){toast(e.message,false);sel.value=prev;sel.style.background=prev==="yes"?"#e8f5e9":prev==="no"?"#fff0f0":"#f9f9f9";sel.style.color=prev==="yes"?"#1b5e20":prev==="no"?"#b71c1c":"#888";});
     });
   });
+
+  // Wire photo upload inputs
+  function _wireCondPhoto(inp){
+    inp.addEventListener("change",function(){
+      var file=inp.files[0]; if(!file)return;
+      var id=inp.dataset.id;
+      var lbl=inp.parentElement;
+      var reader=new FileReader();
+      reader.onload=function(ev){
+        var dataUrl=ev.target.result;
+        // Compress via canvas
+        var img=new Image();
+        img.onload=function(){
+          var maxW=1200,maxH=1200,scale=Math.min(1,maxW/img.width,maxH/img.height);
+          var canvas=document.createElement("canvas");
+          canvas.width=Math.round(img.width*scale);canvas.height=Math.round(img.height*scale);
+          canvas.getContext("2d").drawImage(img,0,0,canvas.width,canvas.height);
+          var compressed=canvas.toDataURL("image/jpeg",0.75);
+          lbl.textContent="Saving…";
+          db.collection("returns").doc(id).update({conditionPhoto:compressed})
+            .then(function(){
+              var rec=allRecordRows.find(function(x){return x.id===id;});
+              if(rec)rec.conditionPhoto=compressed;
+              lbl.remove();
+              var td=inp.closest?inp.closest("td"):inp.parentElement.parentElement;
+              var thumb=document.createElement("img");
+              thumb.src=compressed;
+              thumb.style.cssText="display:block;margin-top:4px;width:48px;height:36px;object-fit:cover;border-radius:4px;border:1.5px solid #ef9a9a;cursor:pointer";
+              thumb.className="cond-photo-thumb";thumb.dataset.id=id;thumb.title="View damage photo";
+              thumb.addEventListener("click",function(e){e.stopPropagation();_showDamagePhoto(compressed);});
+              (td||inp.parentElement.parentElement).appendChild(thumb);
+              toast("📷 Damage photo saved");
+            })
+            .catch(function(e){toast(e.message,false);lbl.textContent="📷 Add photo";});
+        };
+        img.src=dataUrl;
+      };
+      reader.readAsDataURL(file);
+    });
+  }
+  document.querySelectorAll(".cond-photo-inp").forEach(_wireCondPhoto);
+
+  // Click thumbnail to view full photo
+  document.querySelectorAll(".cond-photo-thumb").forEach(function(thumb){
+    thumb.addEventListener("click",function(e){
+      e.stopPropagation();
+      var rec=allRecordRows.find(function(x){return x.id===thumb.dataset.id;});
+      if(rec&&rec.conditionPhoto)_showDamagePhoto(rec.conditionPhoto);
+    });
+  });
+  }
+
+  // Damage photo lightbox
+  function _showDamagePhoto(src){
+    var overlay=document.createElement("div");
+    overlay.style.cssText="position:fixed;inset:0;background:rgba(0,0,0,0.85);z-index:9999;display:flex;align-items:center;justify-content:center;cursor:zoom-out";
+    var img=document.createElement("img");
+    img.src=src;img.style.cssText="max-width:90vw;max-height:90vh;border-radius:10px;box-shadow:0 8px 40px rgba(0,0,0,0.6)";
+    overlay.appendChild(img);
+    overlay.addEventListener("click",function(){overlay.remove();});
+    document.body.appendChild(overlay);
   }
 
   // Delete
@@ -3033,6 +3118,21 @@ function openDetail(rec){
         ?"<span style='font-size:15px'>✓</span> Received in Good Condition"
         :"<span style='font-size:15px'>✗</span> Damage / Leak Reported");
       tlSec.appendChild(condRow);
+      // Damage photo — show if attached
+      if(!rec.conditionOk&&rec.conditionPhoto){
+        var photoWrap=document.createElement("div");
+        photoWrap.style.cssText="margin-top:8px";
+        var photoLbl=document.createElement("div");
+        photoLbl.style.cssText="font-size:11px;font-weight:600;color:#b71c1c;margin-bottom:4px;text-transform:uppercase;letter-spacing:.5px";
+        photoLbl.textContent="Damage Photo";
+        var photoImg=document.createElement("img");
+        photoImg.src=rec.conditionPhoto;
+        photoImg.style.cssText="max-width:100%;max-height:280px;border-radius:8px;border:2px solid #ef9a9a;cursor:zoom-in;display:block";
+        photoImg.title="Click to enlarge";
+        photoImg.addEventListener("click",function(){_showDamagePhoto(rec.conditionPhoto);});
+        photoWrap.appendChild(photoLbl);photoWrap.appendChild(photoImg);
+        tlSec.appendChild(photoWrap);
+      }
     }
     body.appendChild(tlSec);
   }
