@@ -299,10 +299,6 @@ tr:hover td{background:#fafafa}
       </div>
     </div>
     <div id="login-error"></div>
-    <div class="remember-row">
-      <input type="checkbox" id="remember-me" checked>
-      <label for="remember-me">Remember me on this device</label>
-    </div>
     <button class="btn-login" id="btn-login">Sign In</button>
   </div>
 </div>
@@ -699,9 +695,7 @@ function doSignIn(){
   _inSignInFlow=true;
   loadScripts(function(){
     // Set persistence based on Remember Me checkbox
-    var persist=g("remember-me")&&g("remember-me").checked
-      ?firebase.auth.Auth.Persistence.LOCAL
-      :firebase.auth.Auth.Persistence.SESSION;
+    var persist=firebase.auth.Auth.Persistence.SESSION;
     firebase.auth().setPersistence(persist).then(function(){
       return firebase.auth().signInWithEmailAndPassword(email,pw);
     }).then(function(cred){
@@ -758,15 +752,28 @@ g("chpw-new").addEventListener("keydown",function(e){if(e.key==="Enter")g("chpw-
 g("chpw-confirm").addEventListener("keydown",function(e){if(e.key==="Enter")g("btn-chpw").click();});
 
 // ── After successful sign-in ──
+var ADMIN_EMAILS=[
+  "james.dwyer@driventic.com",
+  "liam.owens@driventic.com",
+  "austin.bentil@driventic.com",
+  "lesley.bannister@driventic.com",
+  "david.keyte@driventic.com",
+  "james.berry@driventic.com",
+  "kim.coleridge@driventic.com",
+  "magdalena.michalec@driventic.com",
+  "jack.davies@driventic.com"
+];
 function afterSignIn(user){
-  // Check admin status from Firestore config/adminUsers
+  var email=(user.email||"").toLowerCase();
+  // Check hardcoded list first, then confirm/override from Firestore
+  isAdmin=ADMIN_EMAILS.indexOf(email)!==-1;
   db.collection("config").doc("adminUsers").get().then(function(snap){
-    var adminEmails=[];
-    if(snap.exists&&snap.data().adminEmails) adminEmails=snap.data().adminEmails;
-    isAdmin=adminEmails.indexOf((user.email||"").toLowerCase())!==-1;
+    if(snap.exists&&snap.data().adminEmails){
+      isAdmin=snap.data().adminEmails.indexOf(email)!==-1;
+    }
     doLogin(user);
   }).catch(function(){
-    isAdmin=false;
+    // Firestore read failed — fall back to hardcoded list
     doLogin(user);
   });
 }
@@ -825,16 +832,12 @@ function loadScripts(cb){
   loadScript("https://www.gstatic.com/firebasejs/9.23.0/firebase-firestore-compat.js",onFbScript);
 }
 
-// ── Auto sign-in if session persisted ──
+// ── Clear any persisted session on page load so users always sign in manually ──
 loadScripts(function(){
   firebase.auth().onAuthStateChanged(function(user){
-    if(user&&user.isAnonymous){
-      // Legacy anonymous session from old login system — clear it
+    if(user){
+      // Always sign out on page load — users must log in each visit
       firebase.auth().signOut();
-      return;
-    }
-    if(user&&user.email&&!_inSignInFlow&&g("login-screen").style.display!=="none"){
-      afterSignIn(user);
     }
   });
 });
