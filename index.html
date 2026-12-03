@@ -4224,7 +4224,33 @@ function loadUsersPage(){
   ]).then(function(results){
     var usersSnap=results[0];
     var cfgSnap=results[1];
-    var adminEmails=(cfgSnap.exists&&cfgSnap.data().adminEmails)?cfgSnap.data().adminEmails:[];
+    var adminEmails=(cfgSnap.exists&&cfgSnap.data().adminEmails)?cfgSnap.data().adminEmails:ADMIN_EMAILS.slice();
+
+    // Auto-seed: create Firestore docs for any known users not yet in the collection
+    var existingIds={};
+    usersSnap.forEach(function(doc){existingIds[doc.id]=true;});
+    var allKnownEmails=ADMIN_EMAILS.slice();
+    adminEmails.forEach(function(e){if(allKnownEmails.indexOf(e)===-1)allKnownEmails.push(e);});
+    var seedPromises=[];
+    allKnownEmails.forEach(function(email){
+      var e=email.toLowerCase();
+      if(!existingIds[e]){
+        var isAdm=adminEmails.indexOf(email)!==-1||adminEmails.indexOf(e)!==-1;
+        seedPromises.push(
+          db.collection("users").doc(e).set({
+            email:e, displayName:"", isAdmin:isAdm,
+            disabled:false, forceReset:false,
+            addedAt:firebase.firestore.FieldValue.serverTimestamp()
+          },{merge:true})
+        );
+      }
+    });
+    if(seedPromises.length){
+      // After seeding, reload the page so new docs appear
+      Promise.all(seedPromises).then(function(){loadUsersPage();}).catch(function(){loadUsersPage();});
+      return;
+    }
+
     var rows=[];
     usersSnap.forEach(function(doc){rows.push(Object.assign({id:doc.id},doc.data()));});
     // Sort by addedAt desc, then alphabetically
