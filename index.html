@@ -832,15 +832,8 @@ function loadScripts(cb){
   loadScript("https://www.gstatic.com/firebasejs/9.23.0/firebase-firestore-compat.js",onFbScript);
 }
 
-// ── Clear any persisted session on page load so users always sign in manually ──
-loadScripts(function(){
-  firebase.auth().onAuthStateChanged(function(user){
-    if(user){
-      // Always sign out on page load — users must log in each visit
-      firebase.auth().signOut();
-    }
-  });
-});
+// SESSION persistence means sessions end automatically when the tab closes.
+// No onAuthStateChanged needed — users always sign in manually each visit.
 
 // ═══════════════════════════════════════════
 // CONFIG
