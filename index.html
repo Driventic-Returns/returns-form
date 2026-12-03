@@ -686,6 +686,7 @@ g("chpw-new").addEventListener("input",function(){
 
 // ── Main login ──
 var TEMP_PASS="Driventic2024!";
+var _inSignInFlow=false; // prevents onAuthStateChanged racing with doSignIn
 
 function doSignIn(){
   var email=(g("email-input").value||"").trim();
@@ -695,6 +696,7 @@ function doSignIn(){
   if(!email){g("login-error").textContent="Please enter your email address.";g("email-input").focus();return;}
   if(!pw){g("login-error").textContent="Please enter your password.";g("pw-input").focus();return;}
   btn.disabled=true; btn.textContent="Signing in…";
+  _inSignInFlow=true;
   loadScripts(function(){
     // Set persistence based on Remember Me checkbox
     var persist=g("remember-me")&&g("remember-me").checked
@@ -707,13 +709,15 @@ function doSignIn(){
       var user=cred.user;
       // Check if this is a first login with the temp password
       if(pw===TEMP_PASS){
-        // Show change-password modal
+        // Show change-password modal — keep _inSignInFlow=true until modal completes
         g("chpw-modal-bg").classList.add("open");
         g("chpw-new").focus();
       } else {
+        _inSignInFlow=false;
         afterSignIn(user);
       }
     }).catch(function(err){
+      _inSignInFlow=false;
       btn.disabled=false; btn.textContent="Sign In";
       var msg="Incorrect email or password. Please try again.";
       if(err.code==="auth/too-many-requests") msg="Too many attempts. Please try again later.";
@@ -743,6 +747,7 @@ g("btn-chpw").addEventListener("click",function(){
     .then(function(){
       btn.disabled=false; btn.textContent="Set Password & Continue";
       g("chpw-modal-bg").classList.remove("open");
+      _inSignInFlow=false;
       afterSignIn(firebase.auth().currentUser);
     }).catch(function(err){
       btn.disabled=false; btn.textContent="Set Password & Continue";
@@ -785,7 +790,7 @@ loadScripts(function(){
       firebase.auth().signOut();
       return;
     }
-    if(user&&user.email&&g("login-screen").style.display!=="none"){
+    if(user&&user.email&&!_inSignInFlow&&g("login-screen").style.display!=="none"){
       afterSignIn(user);
     }
   });
