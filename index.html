@@ -2025,7 +2025,7 @@ function initRecords(forceRefresh){
     allRecordRows=rows;
     renderRecordsTable(rows);
   }).catch(function(e){
-    g("records-body").innerHTML='<tr><td colspan="9" style="padding:16px;color:#c0392b">Error: '+e.message+'</td></tr>';
+    g("records-body").innerHTML='<tr><td colspan="9" style="padding:16px;color:#c0392b">Error: '+esc(e.message)+'</td></tr>';
   });
 }
 
@@ -2115,7 +2115,7 @@ function initTracking(forceRefresh){
     allRecordRows=rows; // update shared cache
     render(rows);
   }).catch(function(e){
-    var el=g("tracking-visual"); if(el) el.innerHTML='<p style="color:#c0392b;font-size:13px">Error: '+e.message+'</p>';
+    var el=g("tracking-visual"); if(el) el.innerHTML='<p style="color:#c0392b;font-size:13px">Error: '+esc(e.message)+'</p>';
   });
 }
 g("btn-refresh-tracking").addEventListener("click",function(){initTracking(true);});
@@ -2135,7 +2135,7 @@ function initAnalytics(forceRefresh){
       allRecordRows=rows; return rows;
     });
   src.then(function(rows){_anRows=rows;_buildAnalytics(rows);}).catch(function(e){
-    g("an-charts").innerHTML='<p style="color:#c0392b;font-size:13px;grid-column:1/-1">Error: '+e.message+'</p>';
+    g("an-charts").innerHTML='<p style="color:#c0392b;font-size:13px;grid-column:1/-1">Error: '+esc(e.message)+'</p>';
   });
 }
 g("btn-refresh-analytics").addEventListener("click",function(){_anRows=null;initAnalytics(true);});
@@ -2217,7 +2217,7 @@ function _attachChartHover(canvas){
       var tip=_anTooltip;
       tip.style.display="block";
       var dsLine=hit.ds?'<span style="color:#aaa;font-size:11px">'+hit.ds+'</span><br>':"";
-      tip.innerHTML='<span style="font-weight:600">'+hit.label+'</span><br>'+dsLine+'<span style="font-size:18px;font-weight:700;color:'+hit.color+'">'+hit.value+'</span>';
+      tip.innerHTML='<span style="font-weight:600">'+esc(hit.label)+'</span><br>'+dsLine+'<span style="font-size:18px;font-weight:700;color:'+esc(hit.color)+'">'+esc(String(hit.value))+'</span>';
       tip.style.left=(e.clientX+14)+"px"; tip.style.top=(e.clientY-16)+"px";
       canvas.style.cursor="crosshair";
     } else {
@@ -2900,7 +2900,7 @@ function renderRecordsTable(rows){
     }).join("");
     var destSelHtml=isAdmin?'<select class="dest-sel" data-id="'+r.id+'" style="font-size:11px;padding:2px 4px;border-radius:6px;border:1px solid #ccc;min-width:130px;background:'+(dest==="Southam UK"?"#E8F5E9":"#EBF5FB")+';color:'+(dest==="Southam UK"?"#1B5E20":"#1A5276")+'">'
       +DEST_OPTIONS.map(function(d){return'<option'+(d===dest?" selected":"")+">"+d+"</option>";}).join("")
-      +'</select>':'<span class="dest-tag '+(dest==="Southam UK"?"dest-uk":"dest-de")+'">'+dest+'</span>';
+      +'</select>':'<span class="dest-tag '+(dest==="Southam UK"?"dest-uk":"dest-de")+'">'+esc(dest)+'</span>';
     var hasPhotos=r.items&&r.items.some(function(i){return (i.photos&&i.photos.length)||i.photo;});
     var itemNames=(r.items?r.items.slice(0,2).map(function(i){return esc(i.name);}).join(", ")+(r.items.length>2?" +"+(r.items.length-2)+" more":""): "-");
     var itemSummary=itemNames+(hasPhotos?" 📷":"");
@@ -2911,8 +2911,8 @@ function renderRecordsTable(rows){
     var cls=hasNum?" has-number":"";
     var display=frtVal||"";
     var frtCell=isAdmin
-          ?'<td><div class="frt-cell-wrap"><input class="frt-input'+cls+'" data-id="'+r.id+'" value="'+display+'" maxlength="10" placeholder="FRT-"><button class="btn btn-black btn-sm frt-save-btn" data-id="'+r.id+'" style="padding:3px 7px;font-size:11px;flex-shrink:0">Save</button><button class="btn btn-danger btn-sm frt-clear-btn" data-id="'+r.id+'" style="padding:3px 6px;font-size:11px;flex-shrink:0;'+(hasNum?'':'display:none')+'">&#10005;</button></div></td>'
-          :'<td><span class="ref-tag" style="'+(hasNum?'background:#e8f5e9;color:#1b5e20':'')+'">'+(frtVal||'—')+'</span></td>';
+          ?'<td><div class="frt-cell-wrap"><input class="frt-input'+cls+'" data-id="'+r.id+'" value="'+esc(display)+'" maxlength="10" placeholder="FRT-"><button class="btn btn-black btn-sm frt-save-btn" data-id="'+r.id+'" style="padding:3px 7px;font-size:11px;flex-shrink:0">Save</button><button class="btn btn-danger btn-sm frt-clear-btn" data-id="'+r.id+'" style="padding:3px 6px;font-size:11px;flex-shrink:0;'+(hasNum?'':'display:none')+'">&#10005;</button></div></td>'
+          :'<td><span class="ref-tag" style="'+(hasNum?'background:#e8f5e9;color:#1b5e20':'')+'">'+(frtVal?esc(frtVal):'—')+'</span></td>';
     // 8D Required cell
     var eightD=r.eightD||"";
     var eightDCell=isAdmin
