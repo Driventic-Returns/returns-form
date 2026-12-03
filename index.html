@@ -782,20 +782,6 @@ function doLogin(user){
   });
 }
 
-// ── Auto sign-in if session persisted ──
-loadScripts(function(){
-  firebase.auth().onAuthStateChanged(function(user){
-    if(user&&user.isAnonymous){
-      // Legacy anonymous session from old login system — clear it
-      firebase.auth().signOut();
-      return;
-    }
-    if(user&&user.email&&!_inSignInFlow&&g("login-screen").style.display!=="none"){
-      afterSignIn(user);
-    }
-  });
-});
-
 var _scriptsLoaded=false;
 function loadScripts(cb){
   if(_scriptsLoaded){cb();return;}
@@ -838,6 +824,20 @@ function loadScripts(cb){
   loadScript("https://www.gstatic.com/firebasejs/9.23.0/firebase-auth-compat.js",onFbScript);
   loadScript("https://www.gstatic.com/firebasejs/9.23.0/firebase-firestore-compat.js",onFbScript);
 }
+
+// ── Auto sign-in if session persisted ──
+loadScripts(function(){
+  firebase.auth().onAuthStateChanged(function(user){
+    if(user&&user.isAnonymous){
+      // Legacy anonymous session from old login system — clear it
+      firebase.auth().signOut();
+      return;
+    }
+    if(user&&user.email&&!_inSignInFlow&&g("login-screen").style.display!=="none"){
+      afterSignIn(user);
+    }
+  });
+});
 
 // ═══════════════════════════════════════════
 // CONFIG
