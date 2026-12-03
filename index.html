@@ -1864,12 +1864,13 @@ g("btn-submit").addEventListener("click",function(){
     });
   });
   if(missingField){toast("Please Ensure All Return Fields Are Completed",false);return;}
-  // Validate all dropdown fields have a valid option selected
+  // Validate all dropdown fields have a valid option selected (skip freetext memory fields)
   var invalidField=null;
   cfg.sections.forEach(function(sec){
     if(!sec.visible||sec.isItemsSection||invalidField)return;
     sec.fields.forEach(function(f){
       if(f.type!=="dropdown"||invalidField)return;
+      if(_isOperatorField(f.label)||_isLocationField(f.label))return; // freetext allowed
       var el=g(f.id); if(!el)return;
       var val=el.value.trim();
       if(val && (f.options||[]).indexOf(val)===-1){
