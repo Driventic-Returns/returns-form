@@ -278,6 +278,36 @@ tr:hover td{background:#fafafa}
   .nav-btn{padding:4px 6px;font-size:10px}
   .detail-head-right .btn{flex:1 1 100%}
 }
+/* ── Users management page ── */
+.users-toolbar{display:flex;align-items:center;justify-content:space-between;margin-bottom:16px;flex-wrap:wrap;gap:10px}
+.users-toolbar h2{font-size:18px;font-weight:700;color:#0a1929}
+.utbl-wrap{background:#fff;border:1px solid #e0e0e0;border-radius:12px;overflow:hidden}
+.utbl{width:100%;border-collapse:collapse}
+.utbl th{background:#f7f9fb;font-size:11px;font-weight:600;text-transform:uppercase;letter-spacing:.05em;color:#888;padding:10px 14px;text-align:left;border-bottom:1px solid #e8e8e8}
+.utbl td{padding:11px 14px;border-bottom:1px solid #f0f0f0;font-size:13px;vertical-align:middle}
+.utbl tr:last-child td{border-bottom:none}
+.utbl tr:hover td{background:#fafbfc}
+.ubadge{display:inline-flex;align-items:center;padding:3px 9px;border-radius:20px;font-size:11px;font-weight:600;letter-spacing:.03em}
+.ubadge-admin{background:#e8f5e9;color:#2e7d32}
+.ubadge-normal{background:#f0f4f8;color:#607d8b}
+.ubadge-disabled{background:#fbe9e7;color:#bf360c}
+.u-actions{display:flex;gap:6px;flex-wrap:wrap}
+/* Add-user modal */
+#add-user-modal-bg{position:fixed;inset:0;background:rgba(0,0,0,.55);z-index:500;display:none;align-items:center;justify-content:center;padding:1rem}
+#add-user-modal-bg.open{display:flex}
+.add-user-modal{background:#fff;border-radius:14px;padding:28px 24px;width:100%;max-width:420px}
+.add-user-modal h3{font-size:17px;font-weight:700;margin-bottom:18px;color:#0a1929}
+.add-user-field{margin-bottom:12px}
+.add-user-field label{display:block;font-size:12px;font-weight:600;color:#555;margin-bottom:5px}
+.add-user-field input,.add-user-field select{width:100%;padding:10px 12px;border:1.5px solid #e0e0e0;border-radius:8px;font-size:14px;font-family:inherit;color:#111;outline:none;background:#fff;transition:border-color .15s}
+.add-user-field input:focus,.add-user-field select:focus{border-color:#00c4b0}
+#add-user-error{font-size:12px;color:#c0392b;min-height:16px;margin-bottom:10px;font-weight:500}
+.add-user-btns{display:flex;gap:8px;justify-content:flex-end;margin-top:4px}
+@media(max-width:600px){
+  .utbl th:nth-child(3),.utbl td:nth-child(3){display:none}
+  .u-actions{gap:4px}
+  .u-actions .btn{padding:4px 7px;font-size:11px}
+}
 </style>
 </head>
 <body>
@@ -340,6 +370,7 @@ tr:hover td{background:#fafafa}
       <button class="nav-btn" id="nav-tracking">Tracking</button>
       <button class="nav-btn" id="nav-analytics">Analytics</button>
       <button class="nav-btn" id="nav-admin">Admin</button>
+      <button class="nav-btn" id="nav-users" style="display:none">Users</button>
     </div>
     <div style="display:flex;align-items:center;gap:10px;flex-shrink:0">
       <span id="topbar-user" style="font-size:11px;color:rgba(255,255,255,.55);max-width:160px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;display:none" class="topbar-user-email"></span>
@@ -462,6 +493,58 @@ tr:hover td{background:#fafafa}
       </div>
     </div>
   </div>
+
+  <!-- USERS PAGE -->
+  <div id="page-users" class="page" style="display:none">
+    <div class="users-toolbar">
+      <h2>Manage Users</h2>
+      <button class="btn btn-black" id="btn-add-user">+ Add User</button>
+    </div>
+    <div class="utbl-wrap">
+      <table class="utbl">
+        <thead>
+          <tr>
+            <th>Email</th>
+            <th>Role</th>
+            <th>Added</th>
+            <th>Status</th>
+            <th>Actions</th>
+          </tr>
+        </thead>
+        <tbody id="users-tbody">
+          <tr><td colspan="5" style="padding:24px;text-align:center;color:#aaa;font-size:13px">Loading…</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <p style="font-size:11px;color:#aaa;margin-top:12px">New users are created with the temporary password <strong>Driventic2024!</strong> and must set a new password on first login. Removed users are disabled and cannot log in.</p>
+  </div>
+</div>
+
+<!-- ADD USER MODAL -->
+<div id="add-user-modal-bg">
+  <div class="add-user-modal">
+    <h3>Add New User</h3>
+    <div class="add-user-field">
+      <label>Email Address</label>
+      <input type="email" id="add-user-email" placeholder="name@driventic.com" autocomplete="off">
+    </div>
+    <div class="add-user-field">
+      <label>Display Name (optional)</label>
+      <input type="text" id="add-user-name" placeholder="e.g. James Smith" autocomplete="off">
+    </div>
+    <div class="add-user-field">
+      <label>Role</label>
+      <select id="add-user-role">
+        <option value="normal">Normal User</option>
+        <option value="admin">Admin</option>
+      </select>
+    </div>
+    <div id="add-user-error"></div>
+    <div class="add-user-btns">
+      <button class="btn btn-ghost" id="add-user-cancel">Cancel</button>
+      <button class="btn btn-black" id="add-user-submit">Create User</button>
+    </div>
+  </div>
 </div>
 
 <!-- RECORD DETAIL MODAL -->
@@ -579,6 +662,9 @@ var DEFAULT_PDF_CFG = {
 var cfg={sections:JSON.parse(JSON.stringify(DEFAULT_SECTIONS)),pdfCfg:JSON.parse(JSON.stringify(DEFAULT_PDF_CFG)),diwaMapping:{}};
 var itemCount=0, refNum="", selectedDate="", selectedDateRaw="";
 var db=null, isAdmin=false, modalCb=null, activeRecord=null;
+var isSuperAdmin=false;
+var SUPER_ADMIN_EMAIL="austin.bentil@driventic.com";
+var _forceResetPending=false;
 
 // ═══════════════════════════════════════════
 // UTILS
@@ -685,6 +771,14 @@ g("chpw-new").addEventListener("input",function(){
 // ── Main login ──
 var TEMP_PASS="Driventic2024!";
 var _inSignInFlow=false; // prevents onAuthStateChanged racing with doSignIn
+var _fbConfig={
+  apiKey:"AIzaSyCu0Smf-tYQoVF-UNZW325w5wBODqjR6us",
+  authDomain:"driventic-returns.firebaseapp.com",
+  projectId:"driventic-returns",
+  storageBucket:"driventic-returns.firebasestorage.app",
+  messagingSenderId:"777449072637",
+  appId:"1:777449072637:web:d3393e7eb671e2cd715b94"
+};
 
 function doSignIn(){
   var email=(g("email-input").value||"").trim();
@@ -744,7 +838,14 @@ g("btn-chpw").addEventListener("click",function(){
       btn.disabled=false; btn.textContent="Set Password & Continue";
       g("chpw-modal-bg").classList.remove("open");
       _inSignInFlow=false;
-      afterSignIn(firebase.auth().currentUser);
+      var user=firebase.auth().currentUser;
+      // If this was a forced reset, clear the flag in Firestore
+      if(_forceResetPending && user && db){
+        var emailKey=(user.email||"").toLowerCase();
+        _forceResetPending=false;
+        db.collection("users").doc(emailKey).update({forceReset:false}).catch(function(){});
+      }
+      afterSignIn(user);
     }).catch(function(err){
       btn.disabled=false; btn.textContent="Set Password & Continue";
       errEl.textContent="Could not update password: "+err.message;
@@ -769,13 +870,38 @@ function afterSignIn(user){
   var email=(user.email||"").toLowerCase();
   // Check hardcoded list first, then confirm/override from Firestore
   isAdmin=ADMIN_EMAILS.indexOf(email)!==-1;
-  db.collection("config").doc("adminUsers").get().then(function(snap){
+  isSuperAdmin=(email===SUPER_ADMIN_EMAIL);
+  var adminPromise=db.collection("config").doc("adminUsers").get().then(function(snap){
     if(snap.exists&&snap.data().adminEmails){
       isAdmin=snap.data().adminEmails.indexOf(email)!==-1;
     }
-    doLogin(user);
   }).catch(function(){
     // Firestore read failed — fall back to hardcoded list
+  });
+  // Check user document for disabled / forceReset flags
+  var userDocPromise=db.collection("users").doc(email).get().catch(function(){return null;});
+  Promise.all([adminPromise,userDocPromise]).then(function(results){
+    var userSnap=results[1];
+    if(userSnap&&userSnap.exists){
+      var ud=userSnap.data();
+      if(ud.disabled){
+        // Account disabled — sign out immediately
+        firebase.auth().signOut();
+        g("login-error").textContent="Your account has been disabled. Please contact an administrator.";
+        g("login-screen").style.display="";
+        g("app").style.display="none";
+        return;
+      }
+      if(ud.forceReset&&!_forceResetPending){
+        // Admin triggered a password reset for this user
+        _forceResetPending=true;
+        _inSignInFlow=true;
+        g("chpw-modal-bg").classList.add("open");
+        g("chpw-new").focus();
+        return;
+      }
+    }
+    _forceResetPending=false;
     doLogin(user);
   });
 }
@@ -820,14 +946,7 @@ function loadScripts(cb){
   function onFbScript(){
     if(++_fbDone<3)return;
     // All Firebase scripts loaded — init app
-    try{firebase.initializeApp({
-      apiKey:"AIzaSyCu0Smf-tYQoVF-UNZW325w5wBODqjR6us",
-      authDomain:"driventic-returns.firebaseapp.com",
-      projectId:"driventic-returns",
-      storageBucket:"driventic-returns.firebasestorage.app",
-      messagingSenderId:"777449072637",
-      appId:"1:777449072637:web:d3393e7eb671e2cd715b94"
-    });}catch(e){}
+    try{firebase.initializeApp(_fbConfig);}catch(e){}
     db=firebase.firestore();
     // Enable Firestore offline persistence for faster repeat loads
     db.enablePersistence({synchronizeTabs:true}).catch(function(){});
@@ -885,26 +1004,29 @@ function saveConfig(cb){
 // NAV
 // ═══════════════════════════════════════════
 function showPage(page){
-  ["form","records","tracking","analytics","admin"].forEach(function(p){
+  ["form","records","tracking","analytics","admin","users"].forEach(function(p){
     g("page-"+p).style.display=p===page?"":"none";
     g("nav-"+p).classList.toggle("active",p===page);
   });
   g("nav-admin").style.display=isAdmin?"":"none";
   g("nav-analytics").style.display=isAdmin?"":"none";
+  g("nav-users").style.display=isSuperAdmin?"":"none";
   if(page==="form")      initForm();
   if(page==="records")   initRecords();
   if(page==="tracking")  initTracking();
   if(page==="analytics") initAnalytics();
   if(page==="admin")     initAdmin();
+  if(page==="users")     loadUsersPage();
 }
 g("nav-form").addEventListener("click",      function(){showPage("form");});
 g("nav-records").addEventListener("click",   function(){showPage("records");});
 g("nav-tracking").addEventListener("click",  function(){showPage("tracking");});
 g("nav-analytics").addEventListener("click", function(){showPage("analytics");});
 g("nav-admin").addEventListener("click",     function(){showPage("admin");});
+g("nav-users").addEventListener("click",     function(){showPage("users");});
 g("btn-logout").addEventListener("click",function(){
   firebase.auth().signOut().then(function(){
-    isAdmin=false;
+    isAdmin=false; isSuperAdmin=false; _forceResetPending=false;
     g("app").style.display="none";
     g("login-screen").style.display="";
     g("email-input").value="";
@@ -3988,6 +4110,183 @@ g("btn-reset-cfg").addEventListener("click",function(){
   confirm2("Reset form config","This will restore all default sections and field labels. Your return records will not be affected.",function(){
     cfg.sections=JSON.parse(JSON.stringify(DEFAULT_SECTIONS));
     saveConfig(function(){renderAdminSections();buildFormSections();toast("Config Reset To Defaults");});
+  });
+});
+
+// ═══════════════════════════════════════════
+// USERS MANAGEMENT (super-admin: austin.bentil@driventic.com only)
+// ═══════════════════════════════════════════
+
+function loadUsersPage(){
+  var tbody=g("users-tbody");
+  if(!tbody)return;
+  tbody.innerHTML='<tr><td colspan="5" style="padding:24px;text-align:center;color:#aaa;font-size:13px">Loading…</td></tr>';
+
+  // Load users collection + config/adminUsers in parallel
+  Promise.all([
+    db.collection("users").get(),
+    db.collection("config").doc("adminUsers").get()
+  ]).then(function(results){
+    var usersSnap=results[0];
+    var cfgSnap=results[1];
+    var adminEmails=(cfgSnap.exists&&cfgSnap.data().adminEmails)?cfgSnap.data().adminEmails:[];
+    var rows=[];
+    usersSnap.forEach(function(doc){rows.push(Object.assign({id:doc.id},doc.data()));});
+    // Sort by addedAt desc, then alphabetically
+    rows.sort(function(a,b){
+      var ta=a.addedAt?a.addedAt.toMillis?a.addedAt.toMillis():0:0;
+      var tb=b.addedAt?b.addedAt.toMillis?b.addedAt.toMillis():0:0;
+      if(tb!==ta)return tb-ta;
+      return (a.email||"").localeCompare(b.email||"");
+    });
+    if(rows.length===0){
+      tbody.innerHTML='<tr><td colspan="5" style="padding:24px;text-align:center;color:#aaa;font-size:13px">No users found. Add one above.</td></tr>';
+      return;
+    }
+    tbody.innerHTML=rows.map(function(u){
+      var isDisabled=!!u.disabled;
+      var emailKey=esc(u.id);
+      var emailAdm=adminEmails.indexOf(u.id)!==-1;
+      var roleBadge=emailAdm
+        ?'<span class="ubadge ubadge-admin">Admin</span>'
+        :'<span class="ubadge ubadge-normal">Normal</span>';
+      var statusBadge=isDisabled
+        ?'<span class="ubadge ubadge-disabled">Disabled</span>'
+        :'<span style="color:#2e7d32;font-size:12px;font-weight:600">Active</span>';
+      var added=u.addedAt?(u.addedAt.toDate?fmtDateFromTs(u.addedAt):"—"):"—";
+      var toggleRoleLabel=emailAdm?"Remove Admin":"Make Admin";
+      var toggleDisabledLabel=isDisabled?"Restore":"Remove";
+      return '<tr data-email="'+emailKey+'" data-is-admin="'+(emailAdm?'1':'0')+'" data-is-disabled="'+(isDisabled?'1':'0')+'">'
+        +'<td style="font-weight:500">'+esc(u.email||u.id)+(u.displayName?'<br><span style="font-weight:400;font-size:11px;color:#888">'+esc(u.displayName)+'</span>':'')+'</td>'
+        +'<td>'+roleBadge+'</td>'
+        +'<td style="color:#888;font-size:12px">'+esc(added)+'</td>'
+        +'<td>'+statusBadge+'</td>'
+        +'<td><div class="u-actions">'
+        +(isDisabled?'':'<button class="btn btn-ghost btn-sm u-btn-role" data-email="'+emailKey+'">'+esc(toggleRoleLabel)+'</button>')
+        +'<button class="btn btn-ghost btn-sm u-btn-reset" data-email="'+emailKey+'"'+(isDisabled?' disabled':'')+(u.id===SUPER_ADMIN_EMAIL?' style="display:none"':'')+'>Reset PW</button>'
+        +'<button class="btn btn-'+(isDisabled?'ghost':'danger')+' btn-sm u-btn-disable" data-email="'+emailKey+'"'+(u.id===SUPER_ADMIN_EMAIL?' style="display:none"':'')+'>'+esc(toggleDisabledLabel)+'</button>'
+        +'</div></td>'
+        +'</tr>';
+    }).join("");
+
+    // Wire up action buttons
+    tbody.querySelectorAll(".u-btn-role").forEach(function(btn){
+      btn.addEventListener("click",function(){usersToggleRole(this.getAttribute("data-email"),adminEmails);});
+    });
+    tbody.querySelectorAll(".u-btn-reset").forEach(function(btn){
+      btn.addEventListener("click",function(){usersResetPassword(this.getAttribute("data-email"));});
+    });
+    tbody.querySelectorAll(".u-btn-disable").forEach(function(btn){
+      btn.addEventListener("click",function(){usersToggleDisabled(this.getAttribute("data-email"));});
+    });
+  }).catch(function(e){
+    tbody.innerHTML='<tr><td colspan="5" style="padding:16px;color:#c0392b;font-size:13px">Error loading users: '+esc(e.message)+'</td></tr>';
+  });
+}
+
+function usersToggleRole(email,currentAdminEmails){
+  var isCurrentlyAdmin=currentAdminEmails.indexOf(email)!==-1;
+  var newEmails=isCurrentlyAdmin
+    ? currentAdminEmails.filter(function(e){return e!==email;})
+    : currentAdminEmails.concat([email]);
+  var action=isCurrentlyAdmin?"removed admin access from":"granted admin access to";
+  var updates=[
+    db.collection("config").doc("adminUsers").set({adminEmails:newEmails},{merge:true}),
+    db.collection("users").doc(email).update({isAdmin:!isCurrentlyAdmin})
+  ];
+  Promise.all(updates).then(function(){
+    toast("Successfully "+action+" "+email);
+    loadUsersPage();
+  }).catch(function(e){toast("Error: "+e.message,false);});
+}
+
+function usersResetPassword(email){
+  confirm2("Reset password for "+email,"This will force "+email+" to set a new password on their next login.",function(){
+    db.collection("users").doc(email).update({forceReset:true}).then(function(){
+      toast("Password reset queued for "+email);
+    }).catch(function(e){toast("Error: "+e.message,false);});
+  });
+}
+
+function usersToggleDisabled(email){
+  var row=document.querySelector('[data-email="'+email+'"]');
+  var isDisabled=row&&row.getAttribute("data-is-disabled")==="1";
+  var action=isDisabled?"Restore":"Remove";
+  var msg=isDisabled
+    ?"This will re-enable "+email+" and allow them to log in again."
+    :"This will disable "+email+". They will not be able to log in until restored.";
+  confirm2(action+" user "+email,msg,function(){
+    db.collection("users").doc(email).update({disabled:!isDisabled}).then(function(){
+      toast("User "+email+" "+(isDisabled?"restored":"disabled"));
+      loadUsersPage();
+    }).catch(function(e){toast("Error: "+e.message,false);});
+  });
+}
+
+// ── Add User modal ──
+var _addUserSecondaryApp=null;
+g("btn-add-user").addEventListener("click",function(){
+  g("add-user-email").value="";
+  g("add-user-name").value="";
+  g("add-user-role").value="normal";
+  g("add-user-error").textContent="";
+  g("add-user-submit").disabled=false;
+  g("add-user-submit").textContent="Create User";
+  g("add-user-modal-bg").classList.add("open");
+  g("add-user-email").focus();
+});
+g("add-user-cancel").addEventListener("click",function(){g("add-user-modal-bg").classList.remove("open");});
+g("add-user-modal-bg").addEventListener("click",function(e){if(e.target===this)this.classList.remove("open");});
+
+g("add-user-submit").addEventListener("click",function(){
+  var email=(g("add-user-email").value||"").trim().toLowerCase();
+  var name=(g("add-user-name").value||"").trim();
+  var role=g("add-user-role").value;
+  var errEl=g("add-user-error");
+  errEl.textContent="";
+  if(!email||!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)){errEl.textContent="Please enter a valid email address.";return;}
+  var btn=g("add-user-submit");
+  btn.disabled=true; btn.textContent="Creating…";
+
+  // Create via secondary Firebase app so we don't sign out the current user
+  try{
+    if(!_addUserSecondaryApp){
+      _addUserSecondaryApp=firebase.initializeApp(_fbConfig,"user-creation-secondary");
+    }
+  }catch(e){
+    // already initialised
+    try{_addUserSecondaryApp=firebase.app("user-creation-secondary");}catch(e2){}
+  }
+  var secondaryAuth=_addUserSecondaryApp.auth();
+  secondaryAuth.createUserWithEmailAndPassword(email,TEMP_PASS).then(function(){
+    // Sign out of secondary app immediately
+    return secondaryAuth.signOut();
+  }).then(function(){
+    // Add user document to Firestore
+    var isAdm=role==="admin";
+    var userDoc={email:email,displayName:name||"",isAdmin:isAdm,disabled:false,forceReset:false,addedAt:firebase.firestore.FieldValue.serverTimestamp()};
+    return db.collection("users").doc(email).set(userDoc);
+  }).then(function(){
+    if(role==="admin"){
+      // Add to adminEmails array
+      return db.collection("config").doc("adminUsers").get().then(function(snap){
+        var arr=(snap.exists&&snap.data().adminEmails)?snap.data().adminEmails:ADMIN_EMAILS.slice();
+        if(arr.indexOf(email)===-1)arr.push(email);
+        return db.collection("config").doc("adminUsers").set({adminEmails:arr},{merge:true});
+      });
+    }
+  }).then(function(){
+    btn.disabled=false; btn.textContent="Create User";
+    g("add-user-modal-bg").classList.remove("open");
+    toast("User "+email+" created with temporary password");
+    loadUsersPage();
+  }).catch(function(e){
+    btn.disabled=false; btn.textContent="Create User";
+    var msg=e.message||"Unknown error";
+    if(e.code==="auth/email-already-in-use")msg="An account with this email already exists.";
+    if(e.code==="auth/invalid-email")msg="Invalid email address.";
+    errEl.textContent=msg;
+    secondaryAuth.signOut().catch(function(){});
   });
 });
 
