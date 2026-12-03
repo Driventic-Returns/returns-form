@@ -1057,11 +1057,53 @@ function initForm(){
   if(g("form-export-btns")) g("form-export-btns").style.display=""; // always show export grid
   if(g("btn-custslip")) g("btn-custslip").style.display=isAdmin?"":"none";
   if(g("form-email-btns")) g("form-email-btns").style.display=isAdmin?"":"none";
-  buildFormSections();
-  var rdEl=g("return-date"); if(rdEl) rdEl.value=selectedDateRaw;
-  updateProgress();
-  _attachAddressMemory();
+  _loadFieldMemory(function(){
+    buildFormSections();
+    var rdEl=g("return-date"); if(rdEl) rdEl.value=selectedDateRaw;
+    updateProgress();
+    _attachAddressMemory();
+  });
 }
+
+// ── Field memory: remember freetext entries for Operator & Location dropdowns ──
+// Stored in Firestore (config/fieldMemory) + localStorage cache
+var _fieldMemory=(function(){try{return JSON.parse(localStorage.getItem("_driventic_fieldmem")||"{}");}catch(e){return{};}})();
+var _fieldMemoryLoaded=false;
+function _saveFieldMemory(){
+  try{localStorage.setItem("_driventic_fieldmem",JSON.stringify(_fieldMemory));}catch(e){}
+  db.collection("config").doc("fieldMemory").set(_fieldMemory,{merge:true}).catch(function(){});
+}
+function _loadFieldMemory(cb){
+  if(_fieldMemoryLoaded){if(cb)cb();return;}
+  db.collection("config").doc("fieldMemory").get().then(function(snap){
+    if(snap.exists){
+      var remote=snap.data()||{};
+      Object.assign(_fieldMemory,remote);
+      try{localStorage.setItem("_driventic_fieldmem",JSON.stringify(_fieldMemory));}catch(e){}
+    }
+    _fieldMemoryLoaded=true;
+    if(cb)cb();
+  }).catch(function(){_fieldMemoryLoaded=true;if(cb)cb();});
+}
+function _addToFieldMemory(key,value){
+  value=(value||"").trim();
+  if(!value)return;
+  if(!_fieldMemory[key])_fieldMemory[key]=[];
+  if(_fieldMemory[key].indexOf(value)===-1){
+    _fieldMemory[key].push(value);
+    _fieldMemory[key].sort(function(a,b){return a.toLowerCase().localeCompare(b.toLowerCase());});
+    _saveFieldMemory();
+  }
+}
+function _getFieldMemoryOptions(key,baseOptions){
+  var mem=_fieldMemory[key]||[];
+  var merged=baseOptions.slice();
+  mem.forEach(function(v){if(merged.indexOf(v)===-1)merged.push(v);});
+  merged.sort(function(a,b){return a.toLowerCase().localeCompare(b.toLowerCase());});
+  return merged;
+}
+function _isOperatorField(label){return /operator|engineer|driver/i.test(label);}
+function _isLocationField(label){return /location|depot|site/i.test(label);}
 
 // ── Address memory: auto-fill address from operator+location combo ────────────
 // Stored in Firestore (shared across all devices) with localStorage as a fast offline cache
@@ -1422,6 +1464,10 @@ function makeFieldEl(f){
     di.addEventListener("change",updateProgress);div.appendChild(di);
   } else if(f.type==="dropdown"){
     var isSRField=(/\bsr\b/i.test(f.label)&&/number|num|no\.?/i.test(f.label))||(/\bsr[\s\-]?no\.?\b/i.test(f.label))||(/service\s*request/i.test(f.label));
+    var isOpField=_isOperatorField(f.label);
+    var isLocField=_isLocationField(f.label);
+    var isMemField=isOpField||isLocField;
+    var memKey=isOpField?"operators":isLocField?"locations":null;
     var dinp=document.createElement("input");dinp.type="text";dinp.id=f.id;
     dinp.setAttribute("autocomplete","off");
 
@@ -1442,6 +1488,18 @@ function makeFieldEl(f){
           });
           srWrap.appendChild(srCb);srWrap.appendChild(srLbl);div.appendChild(srWrap);
         })();
+      } else if(isMemField){
+        // Operator / Location on mobile: freetext with dropdown panel (combobox)
+        dinp.placeholder="Type or select...";
+        (function(mk,baseOpts){
+          attachDropdownPanel(dinp,function(){return _getFieldMemoryOptions(mk,baseOpts);},true);
+          dinp.addEventListener("blur",function(){
+            var v=(dinp.value||"").trim();
+            if(v)_addToFieldMemory(mk,v);
+          });
+          dinp.addEventListener("input",updateProgress);
+        })(memKey, f.options||[]);
+        div.appendChild(dinp);
       } else {
         // All other dropdowns on mobile use bottom-sheet picker
         dinp.placeholder="Tap to select...";
@@ -1473,6 +1531,18 @@ function makeFieldEl(f){
         });
         srWrap.appendChild(srCb);srWrap.appendChild(srLbl);div.appendChild(srWrap);
       })();
+    } else if(isMemField){
+      // Operator / Location on desktop: freetext combobox with memory
+      dinp.placeholder="Type or select...";
+      (function(mk,baseOpts){
+        attachDropdownPanel(dinp,function(){return _getFieldMemoryOptions(mk,baseOpts);},true);
+        dinp.addEventListener("blur",function(){
+          var v=(dinp.value||"").trim();
+          if(v)_addToFieldMemory(mk,v);
+        });
+      })(memKey, f.options||[]);
+      dinp.addEventListener("input",updateProgress);
+      div.appendChild(dinp);
     } else {
       dinp.placeholder="Select or type to filter...";
       dinp.setAttribute("readonly","readonly");dinp.style.cursor="pointer";
@@ -1845,6 +1915,21 @@ g("btn-submit").addEventListener("click",function(){
     };
   }
   var btn=g("btn-submit");btn.textContent="Saving...";btn.disabled=true;
+  // Save any freetext operator/location values to field memory before submitting
+  (function(){
+    cfg.sections.forEach(function(sec){
+      if(sec.isItemsSection||!sec.visible)return;
+      sec.fields.forEach(function(f){
+        if(f.type!=="dropdown")return;
+        var el=document.getElementById(f.id);
+        if(!el)return;
+        var v=(el.value||"").trim();
+        if(!v)return;
+        if(_isOperatorField(f.label))_addToFieldMemory("operators",v);
+        else if(_isLocationField(f.label))_addToFieldMemory("locations",v);
+      });
+    });
+  })();
   db.collection("returns").add(data)
     .then(function(){
       btn.textContent="Saved — Opening Email...";
