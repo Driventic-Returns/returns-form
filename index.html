@@ -900,6 +900,16 @@ function afterSignIn(user){
         g("chpw-new").focus();
         return;
       }
+    } else {
+      // No Firestore user doc yet — auto-create one so they appear in Manage Users
+      db.collection("users").doc(email).set({
+        email: email,
+        displayName: user.displayName||"",
+        isAdmin: isAdmin,
+        disabled: false,
+        forceReset: false,
+        addedAt: firebase.firestore.FieldValue.serverTimestamp()
+      }, {merge: true}).catch(function(){});
     }
     _forceResetPending=false;
     doLogin(user);
