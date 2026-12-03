@@ -780,7 +780,12 @@ function doLogin(user){
 // ── Auto sign-in if session persisted ──
 loadScripts(function(){
   firebase.auth().onAuthStateChanged(function(user){
-    if(user&&g("login-screen").style.display!=="none"){
+    if(user&&user.isAnonymous){
+      // Legacy anonymous session from old login system — clear it
+      firebase.auth().signOut();
+      return;
+    }
+    if(user&&user.email&&g("login-screen").style.display!=="none"){
       afterSignIn(user);
     }
   });
