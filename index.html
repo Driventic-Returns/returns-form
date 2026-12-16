@@ -331,6 +331,7 @@ tr:hover td{background:#fafafa}
       </div>
     </div>
     <div id="login-error"></div>
+    <div style="text-align:center;margin:6px 0 2px"><a href="#" id="forgot-pw-link" style="font-size:13px;color:#555;text-decoration:underline">Forgot password?</a></div>
     <button class="btn-login" id="btn-login">Sign In</button>
   </div>
 </div>
@@ -784,7 +785,7 @@ function doSignIn(){
   var email=(g("email-input").value||"").trim();
   var pw=g("pw-input").value;
   var btn=g("btn-login");
-  g("login-error").textContent="";
+  g("login-error").textContent="";g("login-error").style.color="";
   if(!email){g("login-error").textContent="Please enter your email address.";g("email-input").focus();return;}
   if(!pw){g("login-error").textContent="Please enter your password.";g("pw-input").focus();return;}
   btn.disabled=true; btn.textContent="Signing in…";
@@ -819,6 +820,20 @@ function doSignIn(){
 }
 
 g("btn-login").addEventListener("click",doSignIn);
+g("forgot-pw-link").addEventListener("click",function(e){
+  e.preventDefault();
+  var em=(g("email-input").value||"").trim();
+  var le=g("login-error");
+  if(!em){le.textContent="Enter your email address above, then click Forgot password.";g("email-input").focus();return;}
+  if(!/@driventic\.com$/i.test(em)){le.textContent="Please use your @driventic.com email address.";return;}
+  loadScripts(function(){
+    firebase.auth().sendPasswordResetEmail(em).then(function(){
+      le.style.color="#2e7d32";le.textContent="If that account exists, a password reset email has been sent. Check your inbox and junk folder.";
+    }).catch(function(){
+      le.style.color="";le.textContent="Could not send the reset email. Please try again or contact an administrator.";
+    });
+  });
+});
 g("pw-input").addEventListener("keydown",function(e){if(e.key==="Enter")doSignIn();});
 g("email-input").addEventListener("keydown",function(e){if(e.key==="Enter")g("pw-input").focus();});
 
@@ -866,6 +881,13 @@ var ADMIN_EMAILS=[
   "magdalena.michalec@driventic.com",
   "jack.davies@driventic.com"
 ];
+// Everyone who had a login when access was locked down. Anyone else must be added from the Users tab.
+var ALL_USERS=[
+  "andy.lodge","austin.bentil","chris.avedis","craig.hyde","david.keyte","des.gilmore","eric.jackson","ethan.blissett",
+  "graham.ayres","jack.davies","james.berry","james.dwyer","joe.crawford","kim.coleridge","lesley.bannister","liam.owens",
+  "magdalena.michalec","nick.gardner","pawel.leszczynski","phil.garvey","reece.stannard","reyneil.angcon","rob.white",
+  "robert.white","scott.martin","scott.walker","shaun.lowe"
+].map(function(n){return n+"@driventic.com";});
 function afterSignIn(user){
   var email=(user.email||"").toLowerCase();
   // Check hardcoded list first, then confirm/override from Firestore
@@ -873,9 +895,14 @@ function afterSignIn(user){
   isSuperAdmin=(email===SUPER_ADMIN_EMAIL);
   var adminPromise=db.collection("config").doc("adminUsers").get().then(function(snap){
     if(snap.exists&&snap.data().adminEmails){
-      // Merge Firestore list with hardcoded list — both sources count
-      var firestoreAdmins=snap.data().adminEmails;
-      isAdmin=firestoreAdmins.indexOf(email)!==-1||ADMIN_EMAILS.indexOf(email)!==-1;
+      var fsAdmins=snap.data().adminEmails;
+      if(snap.data().adminsMigrated){
+        // Users tab is now the source of truth
+        isAdmin=fsAdmins.indexOf(email)!==-1;
+      } else {
+        // Not migrated yet — both lists count
+        isAdmin=fsAdmins.indexOf(email)!==-1||ADMIN_EMAILS.indexOf(email)!==-1;
+      }
     }
   }).catch(function(){
     // Firestore read failed — fall back to hardcoded list
@@ -4227,13 +4254,19 @@ function loadUsersPage(){
   ]).then(function(results){
     var usersSnap=results[0];
     var cfgSnap=results[1];
-    var adminEmails=(cfgSnap.exists&&cfgSnap.data().adminEmails)?cfgSnap.data().adminEmails:ADMIN_EMAILS.slice();
+    var cfgData=cfgSnap.exists?cfgSnap.data():{};
+    var adminEmails=(cfgData.adminEmails||[]).slice();
+    if(!cfgData.adminsMigrated){
+      // One-off: fold the built-in admin list into Firestore so this tab controls admin access
+      ADMIN_EMAILS.forEach(function(e){if(adminEmails.indexOf(e)===-1)adminEmails.push(e);});
+      db.collection("config").doc("adminUsers").set({adminEmails:adminEmails,adminsMigrated:true},{merge:true}).catch(function(){});
+    }
 
-    // Auto-seed: create Firestore docs for any known users not yet in the collection
+    // Auto-seed: create Firestore docs for every known user not yet in the collection
     var existingIds={};
     usersSnap.forEach(function(doc){existingIds[doc.id]=true;});
-    var allKnownEmails=ADMIN_EMAILS.slice();
-    adminEmails.forEach(function(e){if(allKnownEmails.indexOf(e)===-1)allKnownEmails.push(e);});
+    var allKnownEmails=ALL_USERS.slice();
+    ADMIN_EMAILS.concat(adminEmails).forEach(function(e){if(allKnownEmails.indexOf(e)===-1)allKnownEmails.push(e);});
     var seedPromises=[];
     allKnownEmails.forEach(function(email){
       var e=email.toLowerCase();
@@ -4325,10 +4358,14 @@ function usersToggleRole(email,currentAdminEmails){
 }
 
 function usersResetPassword(email){
-  confirm2("Reset password for "+email,"This will force "+email+" to set a new password on their next login.",function(){
-    db.collection("users").doc(email).update({forceReset:true}).then(function(){
-      toast("Password reset queued for "+email);
-    }).catch(function(e){toast("Error: "+e.message,false);});
+  confirm2("Send password reset to "+email,"This emails "+email+" a secure link to choose a new password. Their old password keeps working until they use the link.",function(){
+    if(!/@driventic\.com$/i.test(email)){toast("Only @driventic.com addresses can be reset.",false);return;}
+    firebase.auth().sendPasswordResetEmail(email).then(function(){
+      toast("Password reset email sent to "+email+" (check spam/junk if not received)");
+    }).catch(function(e){
+      var m=e&&e.code==="auth/user-not-found"?"No login account exists for "+email+".":(e&&e.message)||"Unknown error";
+      toast("Could not send reset email: "+m,false);
+    });
   });
 }
 
