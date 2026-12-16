@@ -1509,10 +1509,9 @@ function makeFieldEl(f){
     di.addEventListener("change",updateProgress);div.appendChild(di);
   } else if(f.type==="dropdown"){
     var isSRField=(/\bsr\b/i.test(f.label)&&/number|num|no\.?/i.test(f.label))||(/\bsr[\s\-]?no\.?\b/i.test(f.label))||(/service\s*request/i.test(f.label));
-    var isOpField=_isOperatorField(f.label);
     var isLocField=_isLocationField(f.label);
-    var isMemField=isOpField||isLocField;
-    var memKey=isOpField?"operators":isLocField?"locations":null;
+    var isMemField=isLocField; // only Location may be free-typed; Engineer Name / Operator stay locked (type to filter)
+    var memKey=isLocField?"locations":null;
     var dinp=document.createElement("input");dinp.type="text";dinp.id=f.id;
     dinp.setAttribute("autocomplete","off");
 
@@ -1915,7 +1914,7 @@ g("btn-submit").addEventListener("click",function(){
     if(!sec.visible||sec.isItemsSection||invalidField)return;
     sec.fields.forEach(function(f){
       if(f.type!=="dropdown"||invalidField)return;
-      if(_isOperatorField(f.label)||_isLocationField(f.label))return; // freetext allowed
+      if(_isLocationField(f.label))return; // free text allowed for Location only
       var el=g(f.id); if(!el)return;
       var val=el.value.trim();
       if(val && (f.options||[]).indexOf(val)===-1){
@@ -1971,8 +1970,7 @@ g("btn-submit").addEventListener("click",function(){
         if(!el)return;
         var v=(el.value||"").trim();
         if(!v)return;
-        if(_isOperatorField(f.label))_addToFieldMemory("operators",v);
-        else if(_isLocationField(f.label))_addToFieldMemory("locations",v);
+          if(_isLocationField(f.label))_addToFieldMemory("locations",v);
       });
     });
   })();
@@ -4167,7 +4165,7 @@ function buildAdminField(sec,si,f,fi){
   wrap.appendChild(row);
   if(f.type==="dropdown"){
     var optsArea=document.createElement("div");optsArea.className="afield-opts";
-    var memKey=_isOperatorField(f.label)?"operators":(_isLocationField(f.label)?"locations":null);
+    var memKey=_isLocationField(f.label)?"locations":null;
     function renderOpts(){
       optsArea.innerHTML="";
       (f.options||[]).forEach(function(opt,oi){
