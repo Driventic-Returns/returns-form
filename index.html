@@ -1140,6 +1140,15 @@ function _getFieldMemoryOptions(key,baseOptions){
 }
 function _isOperatorField(label){return /operator|engineer|driver/i.test(label);}
 function _isLocationField(label){return /location|depot|site/i.test(label);}
+function _removeFromFieldMemory(key,value){
+  var arr=_fieldMemory[key];
+  if(!arr)return false;
+  var i=arr.indexOf(value);
+  if(i===-1)return false;
+  arr.splice(i,1);
+  _saveFieldMemory();
+  return true;
+}
 
 // ── Address memory: auto-fill address from operator+location combo ────────────
 // Stored in Firestore (shared across all devices) with localStorage as a fast offline cache
@@ -4049,6 +4058,9 @@ document.querySelectorAll(".atab").forEach(function(tab){
 });
 function initAdmin(){
   renderAdminSections();
+  // Pull the latest free-typed entries from Firestore so newly typed ones appear, then redraw
+  _fieldMemoryLoaded=false;
+  _loadFieldMemory(function(){renderAdminSections();});
   renderPdfFormsAdmin();
   updateDiwaSummary();
 }
@@ -4155,17 +4167,58 @@ function buildAdminField(sec,si,f,fi){
   wrap.appendChild(row);
   if(f.type==="dropdown"){
     var optsArea=document.createElement("div");optsArea.className="afield-opts";
+    var memKey=_isOperatorField(f.label)?"operators":(_isLocationField(f.label)?"locations":null);
     function renderOpts(){
       optsArea.innerHTML="";
       (f.options||[]).forEach(function(opt,oi){
         var or=document.createElement("div");or.className="aopt-row";
         var inp=document.createElement("input");inp.className="aopt-inp";inp.value=opt;
-        inp.addEventListener("change",function(){f.options[oi]=inp.value.trim()||opt;saveConfig(function(){toast("Saved");buildFormSections();});});
+        inp.addEventListener("change",function(){
+          var nv=inp.value.trim()||opt;
+          f.options[oi]=nv;
+          if(memKey&&nv!==opt)_removeFromFieldMemory(memKey,opt);
+          saveConfig(function(){toast("Saved");buildFormSections();});
+        });
         inp.addEventListener("keydown",function(e){if(e.key==="Enter")inp.blur();});
         var d=document.createElement("button");d.className="btn btn-danger btn-sm";d.textContent="×";
-        d.addEventListener("click",function(){f.options.splice(oi,1);saveConfig(function(){renderAdminSections();buildFormSections();toast("Removed");});});
+        d.addEventListener("click",function(){
+          f.options.splice(oi,1);
+          if(memKey)_removeFromFieldMemory(memKey,opt);
+          saveConfig(function(){renderAdminSections();buildFormSections();toast("Removed");});
+        });
         or.appendChild(inp);or.appendChild(d);optsArea.appendChild(or);
       });
+      // Entries that staff typed in themselves (stored in field memory) — editable/removable here too
+      if(memKey){
+        var typed=(_fieldMemory[memKey]||[]).filter(function(v){return (f.options||[]).indexOf(v)===-1;});
+        if(typed.length){
+          var hd=document.createElement("div");
+          hd.style.cssText="font-size:11px;color:#7B5E00;margin:10px 0 4px;font-weight:600";
+          hd.textContent="Free-typed by staff ("+typed.length+") - shown in the form dropdown; edit or remove here:";
+          optsArea.appendChild(hd);
+          typed.forEach(function(v){
+            var tr=document.createElement("div");tr.className="aopt-row";
+            var ti=document.createElement("input");ti.className="aopt-inp";ti.value=v;ti.style.background="#fffbea";
+            ti.addEventListener("change",function(){
+              var nv=ti.value.trim();
+              var arr=_fieldMemory[memKey]||[];
+              var idx=arr.indexOf(v);
+              if(!nv){ti.value=v;return;}
+              if(idx!==-1){
+                if(arr.indexOf(nv)!==-1||(f.options||[]).indexOf(nv)!==-1){arr.splice(idx,1);}
+                else{arr[idx]=nv;}
+                arr.sort(function(a,b){return a.toLowerCase().localeCompare(b.toLowerCase());});
+                _saveFieldMemory();
+              }
+              toast("Saved");renderOpts();buildFormSections();
+            });
+            ti.addEventListener("keydown",function(e){if(e.key==="Enter")ti.blur();});
+            var td=document.createElement("button");td.className="btn btn-danger btn-sm";td.textContent="×";
+            td.addEventListener("click",function(){_removeFromFieldMemory(memKey,v);toast("Removed");renderOpts();buildFormSections();});
+            tr.appendChild(ti);tr.appendChild(td);optsArea.appendChild(tr);
+          });
+        }
+      }
       var ar=document.createElement("div");ar.style.cssText="display:flex;gap:6px;margin-top:6px";
       var ni=document.createElement("input");ni.placeholder="Add Option...";ni.style.cssText="flex:1;padding:5px 8px;border:1px dashed #aaa;border-radius:4px;font-size:12px;font-family:inherit;outline:none";
       var ab=document.createElement("button");ab.className="btn btn-ghost btn-sm";ab.textContent="+ Add";
