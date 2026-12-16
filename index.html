@@ -715,8 +715,12 @@ function todayInputVal(){
   return y+"-"+m+"-"+d;
 }
 function statusClass(s){return(s||"pending").toLowerCase().replace(/\s+/g,"-").replace(/[^a-z0-9-]/g,"");}
-function confirm2(title,msg,cb){
+function confirm2(title,msg,cb,okLabel,safe){
   g("modal-title").textContent=title;g("modal-msg").textContent=msg;
+  var ok=g("modal-confirm");
+  if(!ok.hasAttribute("data-orig")){ok.setAttribute("data-orig",ok.textContent);}
+  ok.textContent=okLabel||ok.getAttribute("data-orig");
+  ok.style.background=safe?"#2c3e50":"#c0392b";
   modalCb=cb;g("modal-bg").classList.add("open");
 }
 function openLightbox(src){
@@ -4366,7 +4370,7 @@ function usersResetPassword(email){
       var m=e&&e.code==="auth/user-not-found"?"No login account exists for "+email+".":(e&&e.message)||"Unknown error";
       toast("Could not send reset email: "+m,false);
     });
-  });
+  },"Send email",true);
 }
 
 function usersToggleDisabled(email){
