@@ -508,12 +508,13 @@ tr:hover td{background:#fafafa}
             <th>Email</th>
             <th>Role</th>
             <th>Added</th>
+            <th>Last login</th>
             <th>Status</th>
             <th>Actions</th>
           </tr>
         </thead>
         <tbody id="users-tbody">
-          <tr><td colspan="5" style="padding:24px;text-align:center;color:#aaa;font-size:13px">Loading…</td></tr>
+          <tr><td colspan="6" style="padding:24px;text-align:center;color:#aaa;font-size:13px">Loading…</td></tr>
         </tbody>
       </table>
     </div>
@@ -945,6 +946,8 @@ function afterSignIn(user){
       }, {merge: true}).catch(function(){});
     }
     _forceResetPending=false;
+    // Record exact time of this sign-in (shown in the Users tab)
+    db.collection("users").doc(email).update({lastLogin:firebase.firestore.FieldValue.serverTimestamp()}).catch(function(){});
     doLogin(user);
   });
 }
@@ -4246,10 +4249,34 @@ g("btn-reset-cfg").addEventListener("click",function(){
 // USERS MANAGEMENT (super-admin: austin.bentil@driventic.com only)
 // ═══════════════════════════════════════════
 
+// Last sign-in dates taken from Firebase Authentication on 16 Dec 2026 (date only); used until a user's next login records an exact time.
+var LAST_LOGIN_BACKFILL={
+  "robert.white@driventic.com":"2026-12-10","jack.davies@driventic.com":"2026-12-16","magdalena.michalec@driventic.com":"2026-12-09",
+  "kim.coleridge@driventic.com":"2026-12-16","david.keyte@driventic.com":"2026-12-16","james.berry@driventic.com":"2026-12-16",
+  "graham.ayres@driventic.com":"2026-12-15","joe.crawford@driventic.com":"2026-12-03","lesley.bannister@driventic.com":"2026-12-16",
+  "pawel.leszczynski@driventic.com":"2026-12-14","austin.bentil@driventic.com":"2026-12-16","rob.white@driventic.com":"2026-12-03",
+  "des.gilmore@driventic.com":"2026-12-03","shaun.lowe@driventic.com":"2026-12-03","scott.walker@driventic.com":"2026-12-16",
+  "scott.martin@driventic.com":"2026-12-16","nick.gardner@driventic.com":"2026-12-16","phil.garvey@driventic.com":"2026-12-03",
+  "liam.owens@driventic.com":"2026-12-16","ethan.blissett@driventic.com":"2026-12-09","james.dwyer@driventic.com":"2026-12-09",
+  "eric.jackson@driventic.com":"2026-12-03","craig.hyde@driventic.com":"2026-12-03","chris.avedis@driventic.com":"2026-12-03",
+  "andy.lodge@driventic.com":"2026-12-03","reece.stannard@driventic.com":"2026-12-03","reyneil.angcon@driventic.com":"2026-12-10"
+};
+function fmtLastLogin(u){
+  if(u.lastLogin&&u.lastLogin.toDate){
+    var d=u.lastLogin.toDate();
+    return d.toLocaleDateString("en-GB",{day:"2-digit",month:"short",year:"numeric"})+" "+d.toLocaleTimeString("en-GB",{hour:"2-digit",minute:"2-digit"});
+  }
+  if(u.lastLoginDay){
+    var p=u.lastLoginDay.split("-");
+    var dd=new Date(+p[0],+p[1]-1,+p[2]);
+    return dd.toLocaleDateString("en-GB",{day:"2-digit",month:"short",year:"numeric"})+" (time n/a)";
+  }
+  return "Never";
+}
 function loadUsersPage(){
   var tbody=g("users-tbody");
   if(!tbody)return;
-  tbody.innerHTML='<tr><td colspan="5" style="padding:24px;text-align:center;color:#aaa;font-size:13px">Loading…</td></tr>';
+  tbody.innerHTML='<tr><td colspan="6" style="padding:24px;text-align:center;color:#aaa;font-size:13px">Loading…</td></tr>';
 
   // Load users collection + config/adminUsers in parallel
   Promise.all([
@@ -4276,13 +4303,20 @@ function loadUsersPage(){
       var e=email.toLowerCase();
       if(!existingIds[e]){
         var isAdm=adminEmails.indexOf(email)!==-1||adminEmails.indexOf(e)!==-1;
-        seedPromises.push(
-          db.collection("users").doc(e).set({
-            email:e, displayName:"", isAdmin:isAdm,
-            disabled:false, forceReset:false,
-            addedAt:firebase.firestore.FieldValue.serverTimestamp()
-          },{merge:true})
-        );
+        var nd={
+          email:e, displayName:"", isAdmin:isAdm,
+          disabled:false, forceReset:false,
+          addedAt:firebase.firestore.FieldValue.serverTimestamp()
+        };
+        if(LAST_LOGIN_BACKFILL[e])nd.lastLoginDay=LAST_LOGIN_BACKFILL[e];
+        seedPromises.push(db.collection("users").doc(e).set(nd,{merge:true}));
+      }
+    });
+    // Existing records with no last-login info yet: fill in from the backfill table
+    usersSnap.forEach(function(doc){
+      var d=doc.data();
+      if(!d.lastLogin&&!d.lastLoginDay&&LAST_LOGIN_BACKFILL[doc.id]){
+        seedPromises.push(db.collection("users").doc(doc.id).set({lastLoginDay:LAST_LOGIN_BACKFILL[doc.id]},{merge:true}));
       }
     });
     if(seedPromises.length){
@@ -4301,7 +4335,7 @@ function loadUsersPage(){
       return (a.email||"").localeCompare(b.email||"");
     });
     if(rows.length===0){
-      tbody.innerHTML='<tr><td colspan="5" style="padding:24px;text-align:center;color:#aaa;font-size:13px">No users found. Add one above.</td></tr>';
+      tbody.innerHTML='<tr><td colspan="6" style="padding:24px;text-align:center;color:#aaa;font-size:13px">No users found. Add one above.</td></tr>';
       return;
     }
     tbody.innerHTML=rows.map(function(u){
@@ -4321,6 +4355,7 @@ function loadUsersPage(){
         +'<td style="font-weight:500">'+esc(u.email||u.id)+(u.displayName?'<br><span style="font-weight:400;font-size:11px;color:#888">'+esc(u.displayName)+'</span>':'')+'</td>'
         +'<td>'+roleBadge+'</td>'
         +'<td style="color:#888;font-size:12px">'+esc(added)+'</td>'
+        +'<td style="color:#555;font-size:12px;white-space:nowrap">'+esc(fmtLastLogin(u))+'</td>'
         +'<td>'+statusBadge+'</td>'
         +'<td><div class="u-actions">'
         +(isDisabled?'':'<button class="btn btn-ghost btn-sm u-btn-role" data-email="'+emailKey+'">'+esc(toggleRoleLabel)+'</button>')
@@ -4341,7 +4376,7 @@ function loadUsersPage(){
       btn.addEventListener("click",function(){usersToggleDisabled(this.getAttribute("data-email"));});
     });
   }).catch(function(e){
-    tbody.innerHTML='<tr><td colspan="5" style="padding:16px;color:#c0392b;font-size:13px">Error loading users: '+esc(e.message)+'</td></tr>';
+    tbody.innerHTML='<tr><td colspan="6" style="padding:16px;color:#c0392b;font-size:13px">Error loading users: '+esc(e.message)+'</td></tr>';
   });
 }
 
